@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Voting Dapp</title>
+</head>
+
+<body>
+    <h1>Voting DApp</h1>
+    <button id="connect">Connect Wallet</button>
+    <div>
+        <input id="candidate" placeholder="Candidate Name" />
+        <button id="registerBtn">Register Candidate</button>
+    </div>
+    <div id="candidates"></div>
+
+    <!-- ethers.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js"></script>
+    <!-- Alertify cdn link -->
+    <!-- JavaScript -->
+    <script src="//cdn.jsdelivr.net/npm/alertifyjs@1.14.0/build/alertify.min.js"></script>
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="//cdn.jsdelivr.net/npm/alertifyjs@1.14.0/build/css/alertify.min.css" />
+    <!-- Default theme -->
+    <link rel="stylesheet" href="//cdn.jsdelivr.net/npm/alertifyjs@1.14.0/build/css/themes/default.min.css" />
+    <!-- Semantic UI theme -->
+    <link rel="stylesheet" href="//cdn.jsdelivr.net/npm/alertifyjs@1.14.0/build/css/themes/semantic.min.css" />
+    <!-- Bootstrap theme -->
+    <link rel="stylesheet" href="//cdn.jsdelivr.net/npm/alertifyjs@1.14.0/build/css/themes/bootstrap.min.css" />
+
+    <script>
+        let VotingSystem;
+        window.addEventListener("DOMContentLoaded", async () => {
+            const response = await fetch('../build/contracts/VotingSystem.json');
+            VotingSystem = await response.json();
+            console.log(VotingSystem);
+        });
+
+        const abi = [
+            {
+                "anonymous": false,
+                "inputs": [
+                    {
+                        "indexed": true,
+                        "internalType": "uint256",
+                        "name": "id",
+                        "type": "uint256"
+                    },
+                    {
+                        "indexed": false,
+                        "internalType": "string",
+                        "name": "name",
+                        "type": "string"
+                    }
+                ],
+                "name": "CandidateRegistered",
+                "type": "event"
+            },
+            {
+                "anonymous": false,
+                "inputs": [
+                    {
+                        "indexed": true,
+                        "internalType": "address",
+                        "name": "voter",
+                        "type": "address"
+                    }
+                ],
+                "name": "Voted",
+                "type": "event"
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "uint256",
+                        "name": "",
+                        "type": "uint256"
+                    }
+                ],
+                "name": "candidates",
+                "outputs": [
+                    {
+                        "internalType": "string",
+                        "name": "name",
+                        "type": "string"
+                    },
+                    {
+                        "internalType": "uint256",
+                        "name": "votingCount",
+                        "type": "uint256"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function",
+                "constant": true
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "address",
+                        "name": "",
+                        "type": "address"
+                    }
+                ],
+                "name": "hasVoted",
+                "outputs": [
+                    {
+                        "internalType": "bool",
+                        "name": "",
+                        "type": "bool"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function",
+                "constant": true
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "string",
+                        "name": "name",
+                        "type": "string"
+                    }
+                ],
+                "name": "registerCandidate",
+                "outputs": [],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            },
+            {
+                "inputs": [
+                    {
+                        "internalType": "uint256",
+                        "name": "id",
+                        "type": "uint256"
+                    }
+                ],
+                "name": "vote",
+                "outputs": [],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            },
+            {
+                "inputs": [],
+                "name": "getCandidates",
+                "outputs": [
+                    {
+                        "components": [
+                            {
+                                "internalType": "string",
+                                "name": "name",
+                                "type": "string"
+                            },
+                            {
+                                "internalType": "uint256",
+                                "name": "votingCount",
+                                "type": "uint256"
+                            }
+                        ],
+                        "internalType": "struct VotingSystem.Candidate[]",
+                        "name": "",
+                        "type": "tuple[]"
+                    }
+                ],
+                "stateMutability": "view",
+                "type": "function",
+                "constant": true
+            },
+            {
+                "inputs": [],
+                "name": "getCandidateIsRegister",
+                "outputs": [
+                    {
+                        "internalType": "bool",
+                        "name": "",
+                        "type": "bool"
+                    }
+                ],
+                "stateMutability": "nonpayable",
+                "type": "function"
+            }
+        ];
+        const address = "0xD88AAA7CBcb90F56324cd8E236E7cdc30EC706d1"; // deployed contract address
+        let provider, signer, contract;
+
+
+        async function connect() {
+            try {
+                await window.ethereum.request({ method: "eth_requestAccounts" });
+                provider = new ethers.BrowserProvider(window.ethereum);
+                console.log("Provider: " + provider);
+                signer = await provider.getSigner();
+                contract = new ethers.Contract(address, VotingSystem.abi, signer);
+                console.log("Success connection");
+                render();
+            } catch (err) {
+                console.error("Connect failed:", err);
+            }
+        }
+
+        window.ethereum.on("accountsChanged", async (accounts) => {
+            if(accounts.length == 0) {
+                alertify.alert("Metamask is locked or no account connected");
+            } else {
+                console.log("Switch account: " + accounts[0]);
+                signer = provider.getSigner();
+                contract = new ethers.Contract(address, VotingSystem.abi, signer);
+                render();
+            }
+        });
+
+        async function registerCandidate() {
+            try {
+                const isRegistered = await contract.getCandidateIsRegister();
+                if (isRegistered) {
+                    console.log("Already registered!!!");
+
+                    alertify.alert("You are already registered!!!");
+
+                    return;
+                }
+
+                const name = document.getElementById('candidate').value;
+                const tx = await contract.registerCandidate(name);
+                await tx.wait();
+                render();
+            } catch (err) {
+                console.log("Register failed: " + err);
+            }
+        }
+
+
+        async function vote(id) {
+            const tx = await contract.vote(id);
+            await tx.wait();
+            render();
+        }
+
+
+        async function render() {
+            const list = document.getElementById('candidates');
+            list.innerHTML = '';
+
+            try {
+                const candidates = await contract.getCandidates(); // returns array
+                console.log("Candidates length: " + candidates.length)
+                candidates.forEach((c, i) => {
+                    const div = document.createElement('div');
+                    div.innerHTML = `${i}: ${c.name} — Votes: ${c.votingCount}`;
+                    const btn = document.createElement('button');
+                    btn.innerText = 'Vote';
+                    btn.onclick = () => vote(i);
+                    div.appendChild(btn);
+                    list.appendChild(div);
+                });
+            } catch (err) {
+                console.error("Render failed:", err);
+            }
+        }
+
+        document.getElementById('connect').onclick = connect;
+        document.getElementById('registerBtn').onclick = registerCandidate;
+    </script>
+</body>
+
+</html>
